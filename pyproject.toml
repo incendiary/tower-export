@@ -1,0 +1,14 @@
+[project]
+name = "tower-export"
+version = "1.0.0"
+description = "Extract The Tower's tool_export.json from your own encrypted iPhone backup (macOS)."
+requires-python = ">=3.11"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE"]
+readme = "README.md"
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF", "EXE"]

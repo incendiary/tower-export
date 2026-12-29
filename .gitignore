@@ -1,0 +1,9 @@
+# The export holds a player ID and user name: never commit it
+tool_export.json
+.tool_export.json.tmp
+*.db
+__pycache__/
+.ruff_cache/
+.venv/
+.DS_Store
+.serena/
