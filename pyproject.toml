@@ -10,5 +10,8 @@ readme = "README.md"
 [tool.ruff]
 line-length = 88
 
+[tool.ruff.format]
+exclude = ["*.md"]  # Ruff also formats Python code blocks in Markdown
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "RUF", "EXE"]

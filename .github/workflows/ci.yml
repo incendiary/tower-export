@@ -22,7 +22,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - run: black --check .
+      - run: ruff format --check .
       - run: python3 test_extract.py
 
   secret-scan:
