@@ -84,7 +84,7 @@ https://github.com/incendiary/tower-export to ask.
 ```bash
 python3 test_extract.py        # AES primitives against RFC 3394 and NIST vectors
 pip install -r requirements-dev.txt   # in a virtualenv
-ruff check . && black --check .
+ruff check . && ruff format --check .
 ```
 
 `test_extract.py` covers the crypto primitives, and runs both the unencrypted and the
@@ -95,7 +95,7 @@ understands it, so a real backup run via `verify.sh` remains the end-to-end chec
 ## Roadmap
 
 - [x] Secret and engagement-value review
-- [x] Ruff and Black with pinned versions
+- [x] Ruff for lint and format, with a pinned version
 - [x] GitHub Actions: lint, self-check, secret scan
 - [x] Licence (PolyForm Noncommercial 1.0.0)
 - [x] First release (v1.0.0)
