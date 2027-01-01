@@ -244,6 +244,11 @@ assert (out / "tool_export.json").read_bytes() == good
 assert (out / "tool_export.json").stat().st_mtime == when + 60
 os.utime(out / "tool_export.json", (when, when))
 assert run_main(b'{"old": 1}', 10) == 0  # the same modified time still writes
+for unknown in (None, 0):  # no modified time in the record: age unknown, keep the file
+    x.mbfile = lambda blob, t=unknown: (None, 8, t)
+    (bk / "ab" / fid).write_bytes(b'{"u": 1}')
+    assert exit_code() == 8, unknown
+    assert (out / "tool_export.json").read_bytes() == b'{"old": 1}'
 # backup selection: unusable folders are skipped, the newest finished one wins
 bks = Path(tempfile.mkdtemp())
 

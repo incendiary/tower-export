@@ -290,11 +290,12 @@ def main():
     except ValueError:
         die(9, f"{NAME} is not valid JSON (wrong key or truncated); {out} not changed.")
     try:
-        if mtime and out.exists() and out.stat().st_mtime > mtime:
+        # with no modified time in the record the age is unknown: keep the old file
+        if out.exists() and (not mtime or out.stat().st_mtime > mtime):
             die(
                 8,
-                f"{out} is newer than the copy in this backup; not changed. "
-                "Move or rename it to overwrite.",
+                f"{out} is newer than the copy in this backup, or that copy has no "
+                "modified time; not changed. Move or rename it to overwrite.",
             )
         tmp = out.with_name(f".{NAME}.tmp")
         try:
