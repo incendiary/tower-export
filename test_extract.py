@@ -1,9 +1,11 @@
-"""Crypto self-check against published vectors: python3 test_extract.py"""
+"""Self-check on published AES vectors and synthetic backups: python3 test_extract.py"""
 
 import ctypes
 import hashlib
 import os
 import plistlib
+import pty
+import shutil
 import sqlite3
 import struct
 import subprocess
@@ -234,6 +236,19 @@ assert (out / "tool_export.json").read_bytes() == good
 assert run_main(b'{"a": 1}', 99) == 7  # Size does not match the payload
 assert (out / "tool_export.json").read_bytes() == good
 assert not (out / ".tool_export.json.tmp").exists()
+
+# an older backup must not replace a newer export
+os.utime(out / "tool_export.json", (when + 60, when + 60))
+assert run_main(b'{"old": 1}', 10) == 8
+assert (out / "tool_export.json").read_bytes() == good
+assert (out / "tool_export.json").stat().st_mtime == when + 60
+os.utime(out / "tool_export.json", (when, when))
+assert run_main(b'{"old": 1}', 10) == 0  # the same modified time still writes
+for unknown in (None, 0):  # no modified time in the record: age unknown, keep the file
+    x.mbfile = lambda blob, t=unknown: (None, 8, t)
+    (bk / "ab" / fid).write_bytes(b'{"u": 1}')
+    assert exit_code() == 8, unknown
+    assert (out / "tool_export.json").read_bytes() == b'{"old": 1}'
 # backup selection: unusable folders are skipped, the newest finished one wins
 bks = Path(tempfile.mkdtemp())
 
@@ -264,12 +279,18 @@ bks = home / "Library/Application Support/MobileSync/Backup"
 bks.mkdir(parents=True)
 fake("locked", "finished", 2026)
 (bks / "locked" / "Info.plist").chmod(0)
-run = subprocess.run(
-    [sys.executable, x.__file__, "--out-dir", str(home)],
-    env={"HOME": str(home)},
-    capture_output=True,
-    text=True,
-)
+
+
+def run_as_home(home, out=None):
+    return subprocess.run(
+        [sys.executable, x.__file__, "--out-dir", str(out or home)],
+        env={"HOME": str(home)},
+        capture_output=True,
+        text=True,
+    )
+
+
+run = run_as_home(home)
 assert run.returncode == 5, run
 assert "Full Disk Access" in run.stderr
 
@@ -277,28 +298,12 @@ assert "Full Disk Access" in run.stderr
 # (Python 3.14+ is_file() would say False)
 (bks / "locked" / "Info.plist").chmod(0o600)
 (bks / "locked").chmod(0)
-run = subprocess.run(
-    [sys.executable, x.__file__, "--out-dir", str(home)],
-    env={"HOME": str(home)},
-    capture_output=True,
-    text=True,
-)
+run = run_as_home(home)
 (bks / "locked").chmod(0o700)
 assert run.returncode == 5, run
 assert "Full Disk Access" in run.stderr
 
-
-def run_as_home(home):
-    return subprocess.run(
-        [sys.executable, x.__file__, "--out-dir", str(home)],
-        env={"HOME": str(home)},
-        capture_output=True,
-        text=True,
-    )
-
-
 # a Backup folder that can be listed but not searched, and a denied parent: both exit 5
-(bks / "locked").chmod(0o700)
 bks.chmod(0o400)
 assert run_as_home(home).returncode == 5
 bks.chmod(0o700)
@@ -311,9 +316,126 @@ mobilesync.chmod(0o700)
 fake("good", "finished", 2027)
 (bks / ".DS_Store").write_bytes(b"")
 (bks / "dangling").symlink_to(home / "nowhere")
-(bks / "locked").chmod(0o700)
-(bks / "locked" / "Info.plist").chmod(0o600)
 (bks / "locked").rename(bks.parent / "locked-away")
 x.BACKUPS = bks
 assert x.newest_backup().name == "good"
+
+# plists of the wrong shape are skipped too, even if they claim to be newest
+finished, dated = (
+    {"SnapshotState": "finished"},
+    {"Last Backup Date": datetime(2030, 1, 1)},
+)
+for n, (status, info) in enumerate(
+    (
+        ([1], dated),
+        (finished, [1]),
+        (finished, "text"),
+        (finished, {"Last Backup Date": "2030"}),
+    )
+):
+    fake(f"odd{n}", "finished", 2030)
+    (bks / f"odd{n}" / "Status.plist").write_bytes(plistlib.dumps(status))
+    (bks / f"odd{n}" / "Info.plist").write_bytes(plistlib.dumps(info))
+    assert x.newest_backup().name == "good", (status, info)
+    shutil.rmtree(bks / f"odd{n}")
+
+# verify.sh and Ctrl-C, each against a synthetic HOME
+VERIFY = str(Path(x.__file__).with_name("verify.sh"))
+
+
+def script(path, body):
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("#!/bin/sh\n" + body + "\n")
+    path.chmod(0o755)
+    return str(path)
+
+
+def verify_home(manifest):
+    """Synthetic HOME with one backup; returns (home, Backup folder, env)."""
+    home = Path(tempfile.mkdtemp())
+    blob = mbfile_blob(len(payload), when)
+    make_backup(home, manifest, {}, fid, blob, payload)
+    ms = home / "Library/Application Support/MobileSync/Backup"
+    ms.parent.mkdir(parents=True)
+    (home / "backups").rename(ms)
+    (home / "out").rename(home / "Tower Exports")
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PYTHON": sys.executable}
+    return home, ms, env
+
+
+def verify(env):
+    r = subprocess.run(["/bin/bash", VERIFY], env=env, capture_output=True, text=True)
+    return r.stdout + r.stderr
+
+
+def ctrl_c_at_prompt(argv, env):
+    pid, fd = pty.fork()
+    if not pid:
+        os.execve(argv[0], argv, env)
+    seen, sent = b"", False
+    while True:
+        try:
+            chunk = os.read(fd, 1024)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            break
+        seen += chunk
+        if not sent and b"Backup password: " in seen:
+            sent = os.write(fd, b"\x03")
+    os.waitpid(pid, 0)
+    os.close(fd)
+    return seen.decode()
+
+
+# a newest backup without the game names itself and says what to do
+home, ms, env = verify_home({"IsEncrypted": False})
+with sqlite3.connect(ms / "UDID" / "Manifest.db") as db:
+    db.execute("DELETE FROM Files")
+db.close()
+run = run_as_home(home, home / "Tower Exports")
+assert run.returncode == 3, run
+assert "in backup UDID" in run.stderr and "back up" in run.stderr, run.stderr
+
+# an unwritable output folder is not blamed on Full Disk Access
+home, ms, env = verify_home({"IsEncrypted": False})
+(home / "Tower Exports").chmod(0o500)
+run = run_as_home(home, home / "Tower Exports")
+(home / "Tower Exports").chmod(0o700)
+assert run.returncode == 5, run
+assert "Cannot write" in run.stderr, run.stderr
+assert "Full Disk Access" not in run.stderr, run.stderr
+
+results = {}
+
+home, ms, env = verify_home({"IsEncrypted": False})
+(ms / "UDID").rename(home / "elsewhere")
+(ms / "UDID").symlink_to(home / "elsewhere")
+env["PYTHON"] = script(
+    home / "bin/python",
+    f'"{sys.executable}" "$@"; rc=$?\n'
+    f'[ "$1" = -I ] && echo x >> "{ms}/UDID/{fid[:2]}/{fid}"\nexit $rc',
+)
+results["change under a symlinked device folder"] = "CHANGED" in verify(env)
+
+home, ms, env = verify_home({"IsEncrypted": False})
+ms.rename(home / "disk")
+ms.symlink_to(home / "disk")
+results["symlinked Backup folder"] = "VERIFIER: PASS" in verify(env)
+
+home, ms, env = verify_home({"IsEncrypted": False})
+script(home / "bin/stat", "echo $$")  # stands in for GNU stat, which differs each run
+env["PATH"] = f"{home}/bin:{env['PATH']}"
+results["another stat first on PATH"] = "VERIFIER: PASS" in verify(env)
+
+home, ms, env = verify_home({"IsEncrypted": True})
+argv = [sys.executable, x.__file__, "--out-dir", str(home / "Tower Exports")]
+results["Ctrl-C, extractor"] = "Traceback" not in ctrl_c_at_prompt(argv, env)
+script(home / "bin/mktemp", 'mkdir "$HOME/verify-tmp" && echo "$HOME/verify-tmp"')
+env["PATH"] = f"{home}/bin:{env['PATH']}"
+seen = ctrl_c_at_prompt(["/bin/bash", VERIFY], env)
+results["Ctrl-C, verify.sh"] = "Traceback" not in seen and "VERIFIER:" not in seen
+results["Ctrl-C leaves no temp folder"] = not (home / "verify-tmp").exists()
+
+assert all(results.values()), results
 print("ok")
