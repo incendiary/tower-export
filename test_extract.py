@@ -4,6 +4,7 @@ import ctypes
 import hashlib
 import os
 import plistlib
+import pty
 import sqlite3
 import struct
 import subprocess
@@ -324,4 +325,86 @@ fake("good", "finished", 2027)
 (bks / "locked").rename(bks.parent / "locked-away")
 x.BACKUPS = bks
 assert x.newest_backup().name == "good"
+
+# verify.sh and Ctrl-C, each against a synthetic HOME
+VERIFY = str(Path(x.__file__).with_name("verify.sh"))
+
+
+def script(path, body):
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("#!/bin/sh\n" + body + "\n")
+    path.chmod(0o755)
+    return str(path)
+
+
+def verify_home(manifest):
+    """Synthetic HOME with one backup; returns (home, Backup folder, env)."""
+    home = Path(tempfile.mkdtemp())
+    blob = mbfile_blob(len(payload), when)
+    make_backup(home, manifest, {}, fid, blob, payload)
+    ms = home / "Library/Application Support/MobileSync/Backup"
+    ms.parent.mkdir(parents=True)
+    (home / "backups").rename(ms)
+    (home / "out").rename(home / "Tower Exports")
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PYTHON": sys.executable}
+    return home, ms, env
+
+
+def verify(env):
+    r = subprocess.run(["/bin/bash", VERIFY], env=env, capture_output=True, text=True)
+    return r.stdout + r.stderr
+
+
+def ctrl_c_at_prompt(argv, env):
+    pid, fd = pty.fork()
+    if not pid:
+        os.execve(argv[0], argv, env)
+    seen, sent = b"", False
+    while True:
+        try:
+            chunk = os.read(fd, 1024)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            break
+        seen += chunk
+        if not sent and b"Backup password: " in seen:
+            sent = os.write(fd, b"\x03")
+    os.waitpid(pid, 0)
+    os.close(fd)
+    return seen.decode()
+
+
+results = {}
+
+home, ms, env = verify_home({"IsEncrypted": False})
+(ms / "UDID").rename(home / "elsewhere")
+(ms / "UDID").symlink_to(home / "elsewhere")
+env["PYTHON"] = script(
+    home / "bin/python",
+    f'"{sys.executable}" "$@"; rc=$?\n'
+    f'[ "$1" = -I ] && echo x >> "{ms}/UDID/{fid[:2]}/{fid}"\nexit $rc',
+)
+results["change under a symlinked device folder"] = "CHANGED" in verify(env)
+
+home, ms, env = verify_home({"IsEncrypted": False})
+ms.rename(home / "disk")
+ms.symlink_to(home / "disk")
+results["symlinked Backup folder"] = "VERIFIER: PASS" in verify(env)
+
+home, ms, env = verify_home({"IsEncrypted": False})
+script(home / "bin/stat", "echo $$")  # stands in for GNU stat, which differs each run
+env["PATH"] = f"{home}/bin:{env['PATH']}"
+results["another stat first on PATH"] = "VERIFIER: PASS" in verify(env)
+
+home, ms, env = verify_home({"IsEncrypted": True})
+argv = [sys.executable, x.__file__, "--out-dir", str(home / "Tower Exports")]
+results["Ctrl-C, extractor"] = "Traceback" not in ctrl_c_at_prompt(argv, env)
+script(home / "bin/mktemp", 'mkdir "$HOME/verify-tmp" && echo "$HOME/verify-tmp"')
+env["PATH"] = f"{home}/bin:{env['PATH']}"
+seen = ctrl_c_at_prompt(["/bin/bash", VERIFY], env)
+results["Ctrl-C, verify.sh"] = "Traceback" not in seen
+results["Ctrl-C leaves no temp folder"] = not (home / "verify-tmp").exists()
+
+assert all(results.values()), results
 print("ok")

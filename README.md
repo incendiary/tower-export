@@ -62,7 +62,7 @@ bash verify.sh
 
 ### Exit codes
 
-1 no backup, bad output folder, damaged `Manifest.plist`, unsupported system or Python version, or no terminal for the password, 3 file not in `Manifest.db`, or `Manifest.db` or the payload missing, 5 permission denied, 7 wrong password, damaged keybag or `Manifest.db`, or payload size not matching the Manifest, 8 the existing output is newer than the copy in the backup (left untouched; move or rename it to overwrite), 9 result is not valid JSON (the existing output is left untouched).
+1 no backup, bad output folder, damaged `Manifest.plist`, unsupported system or Python version, or no terminal for the password, 3 file not in `Manifest.db`, or `Manifest.db` or the payload missing, 5 permission denied, 7 wrong password, damaged keybag or `Manifest.db`, or payload size not matching the Manifest, 8 the existing output is newer than the copy in the backup (left untouched; move or rename it to overwrite), 9 result is not valid JSON (the existing output is left untouched), 130 cancelled with Ctrl-C or Ctrl-D.
 
 ## Authorised use only
 

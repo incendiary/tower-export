@@ -9,18 +9,20 @@ OUT="$OUTDIR/tool_export.json"
 MS="$HOME/Library/Application Support/MobileSync/Backup"
 PY="${PYTHON:-python3}"
 T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
 fail=0
 ok()  { echo "PASS  $1"; }
 bad() { echo "FAIL  $1"; fail=1; }
 
-snap_ms() { find "$MS" -type f -exec stat -f '%N|%z|%m' {} + 2>/dev/null | sort; \
-            find "$MS" -maxdepth 2 -type f \( -name 'Manifest.*' -o -name 'Info.plist' -o -name 'Status.plist' \) \
+# -L follows a symlinked Backup or device folder; /usr/bin/stat avoids a GNU stat on PATH
+snap_ms() { find -L "$MS" -type f -exec /usr/bin/stat -f '%N|%z|%m' {} + 2>/dev/null | sort; \
+            find -L "$MS" -maxdepth 2 -type f \( -name 'Manifest.*' -o -name 'Info.plist' -o -name 'Status.plist' \) \
               -exec shasum -a 256 {} + 2>/dev/null | sort; }
-mtime()   { [ -f "$OUT" ] && stat -f %m "$OUT" || echo 0; }
+mtime()   { [ -f "$OUT" ] && /usr/bin/stat -f %m "$OUT" || echo 0; }
 
-"$PY" -c "import sys; sys.exit(sys.version_info < (3, 11))" || { echo "FAIL  need Python 3.11+ (set PYTHON=/path/to/python3)"; rm -rf "$T"; exit 1; }
+"$PY" -c "import sys; sys.exit(sys.version_info < (3, 11))" || { echo "FAIL  need Python 3.11+ (set PYTHON=/path/to/python3)"; exit 1; }
 snap_ms > "$T/ms.before"
-[ -s "$T/ms.before" ] || { echo "FAIL  cannot read MobileSync (Full Disk Access?); 'unchanged' would be meaningless"; rm -rf "$T"; exit 1; }
+[ -s "$T/ms.before" ] || { echo "FAIL  cannot read MobileSync (Full Disk Access?); 'unchanged' would be meaningless"; exit 1; }
 prev="$(mtime)"
 sizes_before="$(ls -A "$OUTDIR" | sort)"
 
@@ -40,6 +42,5 @@ grep -q rendapp "$HERE/extract_tower_export.py" && bad "script references rendap
 extra="$(ls -A "$OUTDIR" | sort | grep -vxF -e tool_export.json | grep -vxFf <(echo "$sizes_before") )"
 [ -z "$extra" ] && ok "no stray files in Tower Exports" || bad "unexpected files: $extra"
 
-rm -rf "$T"
 [ "$fail" -eq 0 ] && echo "VERIFIER: PASS" || echo "VERIFIER: FAIL"
 exit "$fail"

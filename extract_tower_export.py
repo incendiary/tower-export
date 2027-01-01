@@ -312,3 +312,5 @@ if __name__ == "__main__":
             "(System Settings > Privacy & Security > Full Disk Access), "
             "then restart it.",
         )
+    except (KeyboardInterrupt, EOFError):
+        die(130, "\nCancelled.")
