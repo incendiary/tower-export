@@ -275,6 +275,12 @@ def main():
         j = json.loads(data)
     except ValueError:
         die(9, f"{NAME} is not valid JSON (wrong key or truncated); {out} not changed.")
+    if mtime and out.exists() and out.stat().st_mtime > mtime:
+        die(
+            8,
+            f"{out} is newer than the copy in this backup; not changed. "
+            "Move or rename it to overwrite.",
+        )
     tmp = out.with_name(f".{NAME}.tmp")
     try:
         # a new file every time: never follow a symlink or keep an old file's mode

@@ -23,7 +23,7 @@ The tool cannot start a backup: take it in Finder first.
 3. Finds `Documents/tool_export.json` in The Tower's app domain, decrypts that one file,
    and writes it atomically to the output folder (mode 0600), keeping the phone's
    modified time.
-4. Checks that the result is valid JSON. If it is not, it aborts with exit 9 and writes nothing, leaving any existing output untouched.
+4. Checks that the result is valid JSON. If it is not, it aborts with exit 9 and writes nothing, leaving any existing output untouched. It also leaves an existing output alone, with exit 8, if that file is newer than the copy in the backup.
 
 If the file is absent it stops and says so. It does not guess at other paths.
 
@@ -52,7 +52,9 @@ Set `TOWER_OUT_DIR` to change the folder it checks, and `PYTHON` to choose the
 interpreter (default `python3`, needs 3.11+).
 
 If the modified time is not newer than the previous copy it prints a `STALE` note: the
-same backup was extracted again, or the backup was not refreshed.
+same backup was extracted again, or the backup was not refreshed. A backup holding an
+older copy than the one in the output folder makes the extractor stop with exit 8, so the
+verifier reports `FAIL`.
 
 ```bash
 bash verify.sh
@@ -60,7 +62,7 @@ bash verify.sh
 
 ### Exit codes
 
-1 no backup, bad output folder, damaged `Manifest.plist`, unsupported system or Python version, or no terminal for the password, 3 file not in `Manifest.db`, or `Manifest.db` or the payload missing, 5 permission denied, 7 wrong password, damaged keybag or `Manifest.db`, or payload size not matching the Manifest, 9 result is not valid JSON (the existing output is left untouched).
+1 no backup, bad output folder, damaged `Manifest.plist`, unsupported system or Python version, or no terminal for the password, 3 file not in `Manifest.db`, or `Manifest.db` or the payload missing, 5 permission denied, 7 wrong password, damaged keybag or `Manifest.db`, or payload size not matching the Manifest, 8 the existing output is newer than the copy in the backup (left untouched; move or rename it to overwrite), 9 result is not valid JSON (the existing output is left untouched).
 
 ## Authorised use only
 

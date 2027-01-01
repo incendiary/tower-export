@@ -234,6 +234,14 @@ assert (out / "tool_export.json").read_bytes() == good
 assert run_main(b'{"a": 1}', 99) == 7  # Size does not match the payload
 assert (out / "tool_export.json").read_bytes() == good
 assert not (out / ".tool_export.json.tmp").exists()
+
+# an older backup must not replace a newer export
+os.utime(out / "tool_export.json", (when + 60, when + 60))
+assert run_main(b'{"old": 1}', 10) == 8
+assert (out / "tool_export.json").read_bytes() == good
+assert (out / "tool_export.json").stat().st_mtime == when + 60
+os.utime(out / "tool_export.json", (when, when))
+assert run_main(b'{"old": 1}', 10) == 0  # the same modified time still writes
 # backup selection: unusable folders are skipped, the newest finished one wins
 bks = Path(tempfile.mkdtemp())
 
