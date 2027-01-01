@@ -298,9 +298,9 @@ assert run.returncode == 5, run
 assert "Full Disk Access" in run.stderr
 
 
-def run_as_home(home):
+def run_as_home(home, out=None):
     return subprocess.run(
-        [sys.executable, x.__file__, "--out-dir", str(home)],
+        [sys.executable, x.__file__, "--out-dir", str(out or home)],
         env={"HOME": str(home)},
         capture_output=True,
         text=True,
@@ -394,6 +394,24 @@ def ctrl_c_at_prompt(argv, env):
     os.close(fd)
     return seen.decode()
 
+
+# a newest backup without the game names itself and says what to do
+home, ms, env = verify_home({"IsEncrypted": False})
+with sqlite3.connect(ms / "UDID" / "Manifest.db") as db:
+    db.execute("DELETE FROM Files")
+db.close()
+run = run_as_home(home, home / "Tower Exports")
+assert run.returncode == 3, run
+assert "in backup UDID" in run.stderr and "back up" in run.stderr, run.stderr
+
+# an unwritable output folder is not blamed on Full Disk Access
+home, ms, env = verify_home({"IsEncrypted": False})
+(home / "Tower Exports").chmod(0o500)
+run = run_as_home(home, home / "Tower Exports")
+(home / "Tower Exports").chmod(0o700)
+assert run.returncode == 5, run
+assert "Cannot write" in run.stderr, run.stderr
+assert "Full Disk Access" not in run.stderr, run.stderr
 
 results = {}
 

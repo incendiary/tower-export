@@ -257,7 +257,12 @@ def main():
     except (sqlite3.Error, struct.error):
         die(7, "Manifest.db is damaged or the password is wrong.")
     if not row:
-        die(3, f"{REL} not found in {DOMAIN} in Manifest.db.")
+        die(
+            3,
+            f"{REL} not found in {DOMAIN} in backup {backup.name}.\n"
+            "Only the newest finished backup is read: back up the iPhone that has "
+            "the game in Finder, then run again.",
+        )
     fid, blob = row
     print(f"  match: {DOMAIN} | {REL} | {fid}")
     try:
@@ -284,24 +289,32 @@ def main():
         j = json.loads(data)
     except ValueError:
         die(9, f"{NAME} is not valid JSON (wrong key or truncated); {out} not changed.")
-    if mtime and out.exists() and out.stat().st_mtime > mtime:
-        die(
-            8,
-            f"{out} is newer than the copy in this backup; not changed. "
-            "Move or rename it to overwrite.",
-        )
-    tmp = out.with_name(f".{NAME}.tmp")
     try:
-        # a new file every time: never follow a symlink or keep an old file's mode
-        tmp.unlink(missing_ok=True)
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-        with os.fdopen(os.open(tmp, flags, 0o600), "wb") as f:
-            f.write(data)
-        if mtime:
-            os.utime(tmp, (mtime, mtime))
-        os.replace(tmp, out)  # atomic: Rend never sees a half-written file
-    finally:
-        tmp.unlink(missing_ok=True)
+        if mtime and out.exists() and out.stat().st_mtime > mtime:
+            die(
+                8,
+                f"{out} is newer than the copy in this backup; not changed. "
+                "Move or rename it to overwrite.",
+            )
+        tmp = out.with_name(f".{NAME}.tmp")
+        try:
+            # a new file every time: never follow a symlink or keep an old file's mode
+            tmp.unlink(missing_ok=True)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            with os.fdopen(os.open(tmp, flags, 0o600), "wb") as f:
+                f.write(data)
+            if mtime:
+                os.utime(tmp, (mtime, mtime))
+            os.replace(tmp, out)  # atomic: Rend never sees a half-written file
+        finally:
+            tmp.unlink(missing_ok=True)
+    except PermissionError as e:
+        # not Full Disk Access: that advice is for reading the backup
+        die(
+            5,
+            f"Cannot write to {out_dir}: {e}\n"
+            "Check the folder's permissions, or choose another with --out-dir.",
+        )
     st = out.stat()
     print(
         f"Wrote {out}: {st.st_size} bytes, modified "
