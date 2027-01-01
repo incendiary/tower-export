@@ -305,7 +305,7 @@ def main():
                 f.write(data)
             if mtime:
                 os.utime(tmp, (mtime, mtime))
-            os.replace(tmp, out)  # atomic: Rend never sees a half-written file
+            os.replace(tmp, out)  # atomic: a reader never sees a half-written file
         finally:
             tmp.unlink(missing_ok=True)
     except PermissionError as e:

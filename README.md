@@ -48,8 +48,8 @@ manager, paste it at the prompt.
 ### Verifier
 
 `verify.sh` runs the extractor and checks that the output exists and parses, and that the
-backup was not modified. It also confirms that the extractor never references
-Rend's folder. It takes no arguments; any argument prints a usage line and exits 2.
+backup was not modified. It takes no arguments; any argument prints a usage line and
+exits 2.
 
 Set `TOWER_OUT_DIR` to change the folder it checks, and `PYTHON` to choose the
 interpreter (default `python3`, needs 3.11+).

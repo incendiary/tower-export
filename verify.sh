@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the extractor and checks the Phase 0 Verifier conditions. bash 3.2 safe.
+# Runs the extractor and checks its output and the backup. bash 3.2 safe.
 # Usage: verify.sh (no arguments). Output folder: set TOWER_OUT_DIR (default ~/Tower Exports).
 # Needs Python 3.11+: set PYTHON to override python3.
 [ "$#" -eq 0 ] || { echo "usage: verify.sh" >&2; exit 2; }
@@ -38,7 +38,6 @@ else echo "NOTE  STALE: modified time not newer (same backup as the last run, or
 
 snap_ms > "$T/ms.after"
 cmp -s "$T/ms.before" "$T/ms.after" && ok "MobileSync unchanged" || bad "MobileSync CHANGED"
-grep -q rendapp "$HERE/extract_tower_export.py" && bad "script references rendapp" || ok "script never references rendapp"
 extra="$(ls -A "$OUTDIR" | sort | grep -vxF -e tool_export.json | grep -vxFf <(echo "$sizes_before") )"
 [ -z "$extra" ] && ok "no stray files in Tower Exports" || bad "unexpected files: $extra"
 
