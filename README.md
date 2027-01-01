@@ -87,14 +87,15 @@ https://github.com/incendiary/tower-export to ask.
 ## Tests and lint
 
 ```bash
-python3 test_extract.py        # AES primitives against RFC 3394 and NIST vectors
+python3 test_extract.py        # published AES vectors and synthetic backups
 pip install -r requirements-dev.txt   # in a virtualenv
 ruff check . && ruff format --check .
 ```
 
 `test_extract.py` covers the crypto primitives, and runs both the unencrypted and the
 encrypted path (keybag parsing, manifest and file decryption, metadata parsing, wrong
-password) on synthetic backups. The fixtures follow the format as the extractor
+password) on synthetic backups. It also runs `verify.sh` against synthetic home folders.
+The fixtures follow the format as the extractor
 understands it, so a real backup run via `verify.sh` remains the end-to-end check.
 
 ## Roadmap

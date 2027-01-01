@@ -1,4 +1,4 @@
-"""Crypto self-check against published vectors: python3 test_extract.py"""
+"""Self-check on published AES vectors and synthetic backups: python3 test_extract.py"""
 
 import ctypes
 import hashlib
@@ -274,28 +274,6 @@ bks = home / "Library/Application Support/MobileSync/Backup"
 bks.mkdir(parents=True)
 fake("locked", "finished", 2026)
 (bks / "locked" / "Info.plist").chmod(0)
-run = subprocess.run(
-    [sys.executable, x.__file__, "--out-dir", str(home)],
-    env={"HOME": str(home)},
-    capture_output=True,
-    text=True,
-)
-assert run.returncode == 5, run
-assert "Full Disk Access" in run.stderr
-
-# a backup folder we may not enter is also exit 5
-# (Python 3.14+ is_file() would say False)
-(bks / "locked" / "Info.plist").chmod(0o600)
-(bks / "locked").chmod(0)
-run = subprocess.run(
-    [sys.executable, x.__file__, "--out-dir", str(home)],
-    env={"HOME": str(home)},
-    capture_output=True,
-    text=True,
-)
-(bks / "locked").chmod(0o700)
-assert run.returncode == 5, run
-assert "Full Disk Access" in run.stderr
 
 
 def run_as_home(home, out=None):
@@ -307,8 +285,20 @@ def run_as_home(home, out=None):
     )
 
 
-# a Backup folder that can be listed but not searched, and a denied parent: both exit 5
+run = run_as_home(home)
+assert run.returncode == 5, run
+assert "Full Disk Access" in run.stderr
+
+# a backup folder we may not enter is also exit 5
+# (Python 3.14+ is_file() would say False)
+(bks / "locked" / "Info.plist").chmod(0o600)
+(bks / "locked").chmod(0)
+run = run_as_home(home)
 (bks / "locked").chmod(0o700)
+assert run.returncode == 5, run
+assert "Full Disk Access" in run.stderr
+
+# a Backup folder that can be listed but not searched, and a denied parent: both exit 5
 bks.chmod(0o400)
 assert run_as_home(home).returncode == 5
 bks.chmod(0o700)
@@ -321,8 +311,6 @@ mobilesync.chmod(0o700)
 fake("good", "finished", 2027)
 (bks / ".DS_Store").write_bytes(b"")
 (bks / "dangling").symlink_to(home / "nowhere")
-(bks / "locked").chmod(0o700)
-(bks / "locked" / "Info.plist").chmod(0o600)
 (bks / "locked").rename(bks.parent / "locked-away")
 x.BACKUPS = bks
 assert x.newest_backup().name == "good"
