@@ -429,7 +429,7 @@ results["Ctrl-C, extractor"] = "Traceback" not in ctrl_c_at_prompt(argv, env)
 script(home / "bin/mktemp", 'mkdir "$HOME/verify-tmp" && echo "$HOME/verify-tmp"')
 env["PATH"] = f"{home}/bin:{env['PATH']}"
 seen = ctrl_c_at_prompt(["/bin/bash", VERIFY], env)
-results["Ctrl-C, verify.sh"] = "Traceback" not in seen
+results["Ctrl-C, verify.sh"] = "Traceback" not in seen and "VERIFIER:" not in seen
 results["Ctrl-C leaves no temp folder"] = not (home / "verify-tmp").exists()
 
 assert all(results.values()), results

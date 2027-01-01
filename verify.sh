@@ -28,6 +28,7 @@ sizes_before="$(ls -A "$OUTDIR" | sort)"
 
 "$PY" -I "$HERE/extract_tower_export.py" --out-dir "$OUTDIR"
 rc=$?
+[ "$rc" -eq 130 ] && exit 130 # cancelled: nothing to verify
 [ "$rc" -eq 0 ] && ok "script exit 0" || bad "script exit $rc"
 
 [ -s "$OUT" ] && ok "output exists and is non-empty" || bad "output missing or empty"
