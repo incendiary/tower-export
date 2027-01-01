@@ -141,9 +141,18 @@ def newest_backup():
                 continue
             info = plistlib.loads((d / "Info.plist").read_bytes())
             when, name = info["Last Backup Date"], info.get("Device Name", "?")
+            if not isinstance(when, datetime):
+                raise TypeError("Last Backup Date is not a date")
         except PermissionError:
             raise  # exit 5 with the Full Disk Access advice, not "no backups"
-        except (OSError, KeyError, ValueError, ExpatError) as e:
+        except (
+            OSError,
+            KeyError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            ExpatError,
+        ) as e:
             print(f"  skipped ({type(e).__name__}: {e}): {d.name}")
             continue
         rows.append((when, d, name))
@@ -248,7 +257,12 @@ def main():
     except (sqlite3.Error, struct.error):
         die(7, "Manifest.db is damaged or the password is wrong.")
     if not row:
-        die(3, f"{REL} not found in {DOMAIN} in Manifest.db.")
+        die(
+            3,
+            f"{REL} not found in {DOMAIN} in backup {backup.name}.\n"
+            "Only the newest finished backup is read: back up the iPhone that has "
+            "the game in Finder, then run again.",
+        )
     fid, blob = row
     print(f"  match: {DOMAIN} | {REL} | {fid}")
     try:
@@ -275,18 +289,34 @@ def main():
         j = json.loads(data)
     except ValueError:
         die(9, f"{NAME} is not valid JSON (wrong key or truncated); {out} not changed.")
-    tmp = out.with_name(f".{NAME}.tmp")
     try:
-        # a new file every time: never follow a symlink or keep an old file's mode
-        tmp.unlink(missing_ok=True)
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-        with os.fdopen(os.open(tmp, flags, 0o600), "wb") as f:
-            f.write(data)
-        if mtime:
-            os.utime(tmp, (mtime, mtime))
-        os.replace(tmp, out)  # atomic: Rend never sees a half-written file
-    finally:
-        tmp.unlink(missing_ok=True)
+        # with no modified time in the record the age is unknown: keep the old file
+        if out.exists() and (not mtime or out.stat().st_mtime > mtime):
+            die(
+                8,
+                f"{out} is newer than the copy in this backup, or that copy has no "
+                "modified time; not changed. Move or rename it to overwrite.",
+            )
+        tmp = out.with_name(f".{NAME}.tmp")
+        try:
+            # a new file every time: never follow a symlink or keep an old file's mode
+            tmp.unlink(missing_ok=True)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            with os.fdopen(os.open(tmp, flags, 0o600), "wb") as f:
+                f.write(data)
+            if mtime:
+                os.utime(tmp, (mtime, mtime))
+            os.replace(tmp, out)  # atomic: a reader never sees a half-written file
+        finally:
+            tmp.unlink(missing_ok=True)
+    except PermissionError as e:
+        # not Full Disk Access: that advice is for reading the backup
+        die(
+            5,
+            f"Cannot write to {out_dir}: {e}\n"
+            "Check the folder's permissions and this terminal's access under Files "
+            "and Folders, or choose another with --out-dir.",
+        )
     st = out.stat()
     print(
         f"Wrote {out}: {st.st_size} bytes, modified "
@@ -306,3 +336,5 @@ if __name__ == "__main__":
             "(System Settings > Privacy & Security > Full Disk Access), "
             "then restart it.",
         )
+    except (KeyboardInterrupt, EOFError):
+        die(130, "\nCancelled.")
