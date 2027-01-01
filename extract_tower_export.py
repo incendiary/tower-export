@@ -141,9 +141,18 @@ def newest_backup():
                 continue
             info = plistlib.loads((d / "Info.plist").read_bytes())
             when, name = info["Last Backup Date"], info.get("Device Name", "?")
+            if not isinstance(when, datetime):
+                raise TypeError("Last Backup Date is not a date")
         except PermissionError:
             raise  # exit 5 with the Full Disk Access advice, not "no backups"
-        except (OSError, KeyError, ValueError, ExpatError) as e:
+        except (
+            OSError,
+            KeyError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            ExpatError,
+        ) as e:
             print(f"  skipped ({type(e).__name__}: {e}): {d.name}")
             continue
         rows.append((when, d, name))

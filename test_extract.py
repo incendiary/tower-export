@@ -5,6 +5,7 @@ import hashlib
 import os
 import plistlib
 import pty
+import shutil
 import sqlite3
 import struct
 import subprocess
@@ -325,6 +326,25 @@ fake("good", "finished", 2027)
 (bks / "locked").rename(bks.parent / "locked-away")
 x.BACKUPS = bks
 assert x.newest_backup().name == "good"
+
+# plists of the wrong shape are skipped too, even if they claim to be newest
+finished, dated = (
+    {"SnapshotState": "finished"},
+    {"Last Backup Date": datetime(2030, 1, 1)},
+)
+for n, (status, info) in enumerate(
+    (
+        ([1], dated),
+        (finished, [1]),
+        (finished, "text"),
+        (finished, {"Last Backup Date": "2030"}),
+    )
+):
+    fake(f"odd{n}", "finished", 2030)
+    (bks / f"odd{n}" / "Status.plist").write_bytes(plistlib.dumps(status))
+    (bks / f"odd{n}" / "Info.plist").write_bytes(plistlib.dumps(info))
+    assert x.newest_backup().name == "good", (status, info)
+    shutil.rmtree(bks / f"odd{n}")
 
 # verify.sh and Ctrl-C, each against a synthetic HOME
 VERIFY = str(Path(x.__file__).with_name("verify.sh"))
