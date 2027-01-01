@@ -314,7 +314,8 @@ def main():
         die(
             5,
             f"Cannot write to {out_dir}: {e}\n"
-            "Check the folder's permissions, or choose another with --out-dir.",
+            "Check the folder's permissions and this terminal's access under Files "
+            "and Folders, or choose another with --out-dir.",
         )
     st = out.stat()
     print(
