@@ -29,8 +29,11 @@ If the file is absent it stops and says so. It does not guess at other paths.
 
 ## Usage
 
+The output folder must exist, so create it on first use:
+
 ```bash
-python3 extract_tower_export.py [--out-dir DIR]
+mkdir -p "$HOME/Tower Exports"
+python3 extract_tower_export.py
 ```
 
 | Option | Meaning |
@@ -102,4 +105,5 @@ understands it, so a real backup run via `verify.sh` remains the end-to-end chec
 - [x] Licence (PolyForm Noncommercial 1.0.0)
 - [x] First release (v1.0.0)
 - [ ] Test the unencrypted-backup path on a real backup (covered by a synthetic
-      fixture only; the author's device is managed and encrypted, so help is welcome)
+      fixture only and tested on encrypted backups only, so help is welcome; remove
+      the device name and backup ID from any output before you post it)
